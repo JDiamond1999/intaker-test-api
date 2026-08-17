@@ -9,10 +9,14 @@ namespace TaskTrackingSystem.Application.Features.Sprints.Queries.GetSprintBoard
 public class GetSprintBoardQueryHandler : IRequestHandler<GetSprintBoardQuery, SprintBoardDto>
 {
     private readonly ISprintRepository _sprintRepository;
+    private readonly ITaskCommentRepository _commentRepository;
 
-    public GetSprintBoardQueryHandler(ISprintRepository sprintRepository)
+    public GetSprintBoardQueryHandler(
+        ISprintRepository sprintRepository,
+        ITaskCommentRepository commentRepository)
     {
         _sprintRepository = sprintRepository;
+        _commentRepository = commentRepository;
     }
 
     public async Task<SprintBoardDto> Handle(GetSprintBoardQuery request, CancellationToken cancellationToken)
@@ -22,11 +26,15 @@ public class GetSprintBoardQueryHandler : IRequestHandler<GetSprintBoardQuery, S
 
         var tasks = sprint.Tasks;
 
+        var commentCounts = await _commentRepository.GetCountsByTaskIdsAsync(
+            tasks.Select(t => t.Id).ToList(), cancellationToken);
+
         BoardTaskDto MapTask(Domain.Entities.SprintTask t) => new(
             t.Id,
             t.Title,
             t.AssigneeId,
-            t.Assignee is not null ? $"{t.Assignee.FirstName} {t.Assignee.LastName}" : null);
+            t.Assignee is not null ? $"{t.Assignee.FirstName} {t.Assignee.LastName}" : null,
+            commentCounts.TryGetValue(t.Id, out var count) ? count : 0);
 
         return new SprintBoardDto(
             sprint.Id,

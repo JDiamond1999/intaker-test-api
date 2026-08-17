@@ -8,6 +8,11 @@ using TaskTrackingSystem.Application.Features.Tasks.Commands.UpdateTask;
 using TaskTrackingSystem.Application.Features.Tasks.Commands.UpdateTaskStatus;
 using TaskTrackingSystem.Application.Features.Tasks.DTOs;
 using TaskTrackingSystem.Application.Features.Tasks.Queries.GetTaskById;
+using TaskTrackingSystem.Application.Features.TaskComments.Commands.AddComment;
+using TaskTrackingSystem.Application.Features.TaskComments.Commands.DeleteComment;
+using TaskTrackingSystem.Application.Features.TaskComments.Commands.UpdateComment;
+using TaskTrackingSystem.Application.Features.TaskComments.DTOs;
+using TaskTrackingSystem.Application.Features.TaskComments.Queries.GetTaskComments;
 using TaskTrackingSystem.Domain.Enums;
 
 namespace TaskTrackingSystem.API.Controllers;
@@ -182,6 +187,118 @@ public class TasksController : ControllerBase
         await _sender.Send(new DeleteTaskCommand(id), cancellationToken);
         return NoContent();
     }
+
+    /// <summary>
+    /// List the comments on a task.
+    /// </summary>
+    /// <remarks>
+    /// Returns the task's discussion thread, oldest first, each with its author and timestamps.
+    /// Access is scoped to the caller's team (admins are unrestricted).
+    /// </remarks>
+    /// <param name="taskId">The unique identifier of the task.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The comments on the task.</returns>
+    /// <response code="200">Returns the comments.</response>
+    /// <response code="401">User is not authenticated.</response>
+    /// <response code="403">User is not a member of the task's team.</response>
+    /// <response code="404">Task not found.</response>
+    [HttpGet("{taskId:guid}/comments")]
+    [ProducesResponseType(typeof(IReadOnlyList<CommentDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetComments(Guid taskId, CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(new GetTaskCommentsQuery(taskId), cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Add a comment to a task.
+    /// </summary>
+    /// <remarks>
+    /// Posts a new comment authored by the current user. Access is scoped to the caller's team.
+    ///
+    /// Sample request:
+    ///
+    ///     POST /api/tasks/{taskId}/comments
+    ///     {
+    ///         "body": "Let's split this into two cards."
+    ///     }
+    ///
+    /// </remarks>
+    /// <param name="taskId">The unique identifier of the task to comment on.</param>
+    /// <param name="request">The comment body.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The newly created comment.</returns>
+    /// <response code="200">Comment created successfully.</response>
+    /// <response code="400">Validation failed (e.g. empty body).</response>
+    /// <response code="401">User is not authenticated.</response>
+    /// <response code="403">User is not a member of the task's team.</response>
+    /// <response code="404">Task not found.</response>
+    [HttpPost("{taskId:guid}/comments")]
+    [ProducesResponseType(typeof(CommentDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AddComment(Guid taskId, CommentBodyRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(new AddCommentCommand(taskId, request.Body), cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Edit a comment on a task.
+    /// </summary>
+    /// <remarks>
+    /// Updates the body of a comment. Only the comment's author (or an admin) may edit it.
+    /// </remarks>
+    /// <param name="taskId">The unique identifier of the task.</param>
+    /// <param name="commentId">The unique identifier of the comment to edit.</param>
+    /// <param name="request">The updated comment body.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The updated comment.</returns>
+    /// <response code="200">Comment updated successfully.</response>
+    /// <response code="400">Validation failed (e.g. empty body).</response>
+    /// <response code="401">User is not authenticated.</response>
+    /// <response code="403">User is not the author (or a member of the task's team).</response>
+    /// <response code="404">Task or comment not found.</response>
+    [HttpPut("{taskId:guid}/comments/{commentId:guid}")]
+    [ProducesResponseType(typeof(CommentDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateComment(Guid taskId, Guid commentId, CommentBodyRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(new UpdateCommentCommand(taskId, commentId, request.Body), cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Delete a comment from a task.
+    /// </summary>
+    /// <remarks>
+    /// Permanently removes a comment. Only the comment's author (or an admin) may delete it.
+    /// </remarks>
+    /// <param name="taskId">The unique identifier of the task.</param>
+    /// <param name="commentId">The unique identifier of the comment to delete.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <response code="204">Comment deleted successfully.</response>
+    /// <response code="401">User is not authenticated.</response>
+    /// <response code="403">User is not the author (or a member of the task's team).</response>
+    /// <response code="404">Task or comment not found.</response>
+    [HttpDelete("{taskId:guid}/comments/{commentId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteComment(Guid taskId, Guid commentId, CancellationToken cancellationToken)
+    {
+        await _sender.Send(new DeleteCommentCommand(taskId, commentId), cancellationToken);
+        return NoContent();
+    }
 }
 
 /// <summary>
@@ -197,3 +314,9 @@ public record UpdateTaskRequest(string Title, string? Description, Guid? Assigne
 /// </summary>
 /// <param name="Status">The new status: ToDo (0), InProgress (1), or Done (2).</param>
 public record UpdateTaskStatusRequest(SprintTaskStatus Status);
+
+/// <summary>
+/// Request body for creating or editing a task comment.
+/// </summary>
+/// <param name="Body">The comment text.</param>
+public record CommentBodyRequest(string Body);
