@@ -1,4 +1,5 @@
 using MediatR;
+using TaskTrackingSystem.Application.Common.Authorization;
 using TaskTrackingSystem.Application.Common.Exceptions;
 using TaskTrackingSystem.Application.Features.Sprints.DTOs;
 using TaskTrackingSystem.Domain.Enums;
@@ -9,14 +10,18 @@ namespace TaskTrackingSystem.Application.Features.Sprints.Queries.GetSprintBoard
 public class GetSprintBoardQueryHandler : IRequestHandler<GetSprintBoardQuery, SprintBoardDto>
 {
     private readonly ISprintRepository _sprintRepository;
+    private readonly ITeamAccessGuard _teamAccessGuard;
 
-    public GetSprintBoardQueryHandler(ISprintRepository sprintRepository)
+    public GetSprintBoardQueryHandler(ISprintRepository sprintRepository, ITeamAccessGuard teamAccessGuard)
     {
         _sprintRepository = sprintRepository;
+        _teamAccessGuard = teamAccessGuard;
     }
 
     public async Task<SprintBoardDto> Handle(GetSprintBoardQuery request, CancellationToken cancellationToken)
     {
+        await _teamAccessGuard.EnsureSprintAccessAsync(request.SprintId, cancellationToken);
+
         var sprint = await _sprintRepository.GetWithTasksAsync(request.SprintId, cancellationToken)
             ?? throw new NotFoundException(nameof(Domain.Entities.Sprint), request.SprintId);
 
