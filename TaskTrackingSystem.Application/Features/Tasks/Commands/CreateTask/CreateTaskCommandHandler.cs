@@ -1,4 +1,5 @@
 using MediatR;
+using TaskTrackingSystem.Application.Common.Authorization;
 using TaskTrackingSystem.Application.Common;
 using TaskTrackingSystem.Application.Common.Exceptions;
 using TaskTrackingSystem.Application.Common.Interfaces;
@@ -16,23 +17,28 @@ public class CreateTaskCommandHandler : IRequestHandler<CreateTaskCommand, TaskD
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
     private readonly ICacheService _cacheService;
+    private readonly ITeamAccessGuard _teamAccessGuard;
 
     public CreateTaskCommandHandler(
         ISprintTaskRepository taskRepository,
         ISprintRepository sprintRepository,
         IUnitOfWork unitOfWork,
         ICurrentUserService currentUserService,
-        ICacheService cacheService)
+        ICacheService cacheService,
+        ITeamAccessGuard teamAccessGuard)
     {
         _taskRepository = taskRepository;
         _sprintRepository = sprintRepository;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
         _cacheService = cacheService;
+        _teamAccessGuard = teamAccessGuard;
     }
 
     public async Task<TaskDto> Handle(CreateTaskCommand request, CancellationToken cancellationToken)
     {
+        await _teamAccessGuard.EnsureSprintAccessAsync(request.SprintId, cancellationToken);
+
         var sprint = await _sprintRepository.GetByIdAsync(request.SprintId, cancellationToken)
             ?? throw new NotFoundException(nameof(Sprint), request.SprintId);
 

@@ -1,4 +1,5 @@
 using MediatR;
+using TaskTrackingSystem.Application.Common.Authorization;
 using TaskTrackingSystem.Application.Common;
 using TaskTrackingSystem.Application.Common.Exceptions;
 using TaskTrackingSystem.Application.Common.Interfaces;
@@ -11,15 +12,19 @@ public class GetTeamMembersQueryHandler : IRequestHandler<GetTeamMembersQuery, I
 {
     private readonly ITeamRepository _teamRepository;
     private readonly ICacheService _cacheService;
+    private readonly ITeamAccessGuard _teamAccessGuard;
 
-    public GetTeamMembersQueryHandler(ITeamRepository teamRepository, ICacheService cacheService)
+    public GetTeamMembersQueryHandler(ITeamRepository teamRepository, ICacheService cacheService, ITeamAccessGuard teamAccessGuard)
     {
         _teamRepository = teamRepository;
         _cacheService = cacheService;
+        _teamAccessGuard = teamAccessGuard;
     }
 
     public async Task<IReadOnlyList<TeamMemberDto>> Handle(GetTeamMembersQuery request, CancellationToken cancellationToken)
     {
+        await _teamAccessGuard.EnsureTeamAccessAsync(request.TeamId, cancellationToken);
+
         var cacheKey = CacheKeys.TeamMembers(request.TeamId);
         var cached = await _cacheService.GetAsync<List<TeamMemberDto>>(cacheKey, cancellationToken);
         if (cached is not null)
